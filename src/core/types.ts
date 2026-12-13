@@ -30,7 +30,7 @@ export interface Category {
 
 export interface Settings {
   activeWorkspaceId: string | null;
-  librarySort: 'title' | 'updatedAt';
+  librarySort: 'title' | 'updatedAt' | 'usage';
   /** Tag completion in prompt editors. Absent = on. */
   tagCompletion?: boolean;
 }

@@ -167,3 +167,61 @@ test('dictionary entries rank first, complete via an alias, show spelling varian
   await expect(positive(page)).toHaveValue('1girl, silver hair, sh, bl\n');
   await saved(page);
 });
+
+test('a library name completes to its raw text, the dictionary imports and exports CSV, and Japanese words convert in bulk', async ({ page }) => {
+  // 1. Typing the Japanese name of a library entry offers its raw text (demo entry 「黒髪ロング」).
+  await tab(page, 'ワークスペース');
+  await caretAtEnd(page);
+  await positive(page).pressSequentially(', 黒髪');
+  const list = suggestions(page);
+  await expect(list.getByRole('option')).toHaveText([/^黒髪ロング \{\{black hair\}\}, long hair\s*部品$/]);
+  await positive(page).press('ArrowDown');
+  await positive(page).press('Enter');
+  await expect(positive(page)).toHaveValue('1girl, {{black hair}}, long hair');
+  await saved(page);
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click(); await saved(page);
+  await expect(positive(page)).toHaveValue('1girl, 黒髪');
+  await positive(page).fill('1girl'); await saved(page);
+
+  // 2. Dictionary CSV import (previewed, merged) and export.
+  await tab(page, 'ライブラリ');
+  await openFold(page, /^タグ辞書/);
+  const csv = 'tag,aliases,note\nsilver hair,銀髪|ぎんぱつ,髪色\nsmile,笑顔、えがお,\n{broken},x,\n';
+  await page.getByLabel('辞書のCSV・TSVを読み込む', { exact: true }).setInputFiles({ name: 'dictionary.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  const review = page.getByLabel('辞書の読み込みの確認', { exact: true });
+  await expect(review).toContainText('新しい項目 2件');
+  await expect(review.getByRole('list', { name: '読み込まない語', exact: true })).toContainText('4行目「{broken}」');
+  await page.getByRole('button', { name: '読み込んだ内容を辞書に追加', exact: true }).click(); await saved(page);
+  await expect(page.getByRole('list', { name: 'タグ辞書の項目', exact: true }).getByRole('listitem')).toHaveText([/^silver hair ← 銀髪, ぎんぱつ — 髪色/, /^smile ← 笑顔, えがお/]);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: '辞書をCSVで書き出す', exact: true }).click();
+  const exported = (await (await download).createReadStream()).toArray();
+  const text = Buffer.concat((await exported) as Buffer[]).toString('utf8');
+  expect(text).toBe('﻿tag,aliases,note\r\nsilver hair,銀髪|ぎんぱつ,髪色\r\nsmile,笑顔|えがお,\r\n');
+
+  // 3. Bulk conversion: dictionary aliases and library names; unknown words stay and are flagged.
+  await openFold(page, /^日本語からまとめて変換/);
+  await page.getByLabel('変換する語句', { exact: true }).fill('ギンパツ、1.2::笑顔::\n赤髪、猫耳');
+  await expect(page.getByRole('list', { name: '変換の内訳', exact: true }).getByRole('listitem')).toHaveText([/→ silver hair 辞書で変換/, /→ 1\.2::smile:: 辞書で変換/, /→ red hair 部品で変換（部品「赤髪」）/, /^猫耳 辞書にない$/]);
+  await expect(page.getByLabel('変換結果', { exact: true })).toHaveValue('silver hair, 1.2::smile::, red hair, 猫耳');
+  await expect(page.getByText('辞書にない語が1件あります。そのまま残しています。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '自由入力 Positive に追加', exact: true }).click(); await saved(page);
+  await tab(page, 'ワークスペース');
+  await expect(positive(page)).toHaveValue('1girl, silver hair, 1.2::smile::, red hair, 猫耳');
+  await page.getByRole('button', { name: '元に戻す', exact: true }).click(); await saved(page);
+  await expect(positive(page)).toHaveValue('1girl');
+
+  // 4. Library search: katakana/hiragana and dictionary aliases; sort by use.
+  await tab(page, 'ライブラリ');
+  const search = page.getByRole('searchbox', { name: '検索', exact: true });
+  await search.fill('しょーと');
+  await expect(page.getByText('1件 / 全5件', { exact: true })).toBeVisible();
+  await expect(page.getByRole('article', { name: '金髪ショート', exact: true })).toBeVisible();
+  await search.fill('えがお');
+  await expect(page.getByText('0件 / 全5件', { exact: true })).toBeVisible();
+  await search.fill('銀髪');
+  await expect(page.getByText('0件 / 全5件', { exact: true })).toBeVisible();
+  await search.fill('');
+  await page.getByRole('combobox', { name: '並び順', exact: true }).selectOption('usage'); await saved(page);
+  await expect(page.getByRole('combobox', { name: '並び順', exact: true })).toHaveValue('usage');
+});

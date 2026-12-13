@@ -1,8 +1,10 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { normalizeTag, reviewLibraryTags, TAG_DICTIONARY_SCHEMA_VERSION, TAG_LIMITS } from '../core/tags';
+import { matchKey, normalizeTag, reviewLibraryTags, TAG_DICTIONARY_SCHEMA_VERSION, TAG_LIMITS } from '../core/tags';
 import type { TagDictionaryEntry, WorkbenchData } from '../core/types';
 import type { Workbench } from './useWorkbench';
-import { Empty, newId, now } from './shared';
+import { downloadBlob, Empty, newId, now } from './shared';
+import { exportDictionaryCsv, planDictionaryImport, readDictionaryRows, type ImportPlan } from '../core/tag-io';
+import { message } from './useWorkbench';
 import { Hint, InfoTip } from './InfoTip';
 
 const PAGE_SIZE = 50;
@@ -12,6 +14,40 @@ const splitAliases = (text: string) => [...new Set(text.split(/[,、，\n]/).map
 
 function withEntries(data: WorkbenchData, change: (entries: readonly TagDictionaryEntry[]) => TagDictionaryEntry[]): WorkbenchData {
   return { ...data, tagDictionary: { ...data.tagDictionary, schemaVersion: TAG_DICTIONARY_SCHEMA_VERSION, entries: change(data.tagDictionary?.entries ?? NO_ENTRIES) } };
+}
+
+/** CSV / TSV import (previewed, merged without overwriting) and export. */
+function DictionaryFile({ workbench, entries }: { workbench: Workbench; entries: readonly TagDictionaryEntry[] }) {
+  const [plan, setPlan] = useState<(ImportPlan & { name: string }) | null>(null);
+  const [issue, setIssue] = useState('');
+  const [notice, setNotice] = useState('');
+  return <div className="stack" aria-label="辞書の読み込みと書き出し">
+    <div className="actions">
+      <button type="button" className="small" disabled={!entries.length} onClick={() => downloadBlob(new Blob([exportDictionaryCsv(entries)], { type: 'text/csv;charset=utf-8' }), 'spellbinder-tag-dictionary.csv')}>辞書をCSVで書き出す</button>
+      <label>辞書のCSV・TSVを読み込む<input type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={event => {
+        const file = event.target.files?.[0]; event.target.value = ''; setPlan(null); setIssue(''); setNotice('');
+        if (!file) return;
+        void file.text().then(text => {
+          const rows = readDictionaryRows(text, file.name);
+          if (!rows.length) throw new Error('読み込める行がありません');
+          setPlan({ ...planDictionaryImport(entries, rows, newId, now()), name: file.name });
+        }).catch(error => setIssue(`${message(error)}。辞書は変更していません`));
+      }} /></label>
+      <InfoTip label="辞書のCSV・TSV">1行に1項目。1列目が入力欄に入るタグ（英語など）、2列目が別名（日本語名など。複数は | か 、 で区切る）、3列目がメモ（省略可）。1行目が「tag」または「タグ」なら見出しとして読み飛ばします。すでにあるタグは上書きせず、新しい別名だけを追加します。表計算ソフトで編集できるよう、書き出しはUTF-8（BOM付き）のCSVです。</InfoTip>
+    </div>
+    {plan && <div className="notice" aria-label="辞書の読み込みの確認">
+      <p>{plan.name}: 新しい項目 {plan.added}件、別名を追加する項目 {plan.merged}件（別名 {plan.aliasesAdded}件）。{plan.issues.length ? `読み込まない語 ${plan.issues.length}件。` : ''}</p>
+      {!!plan.issues.length && <ul className="review-list" aria-label="読み込まない語">{plan.issues.slice(0, 30).map((item, index) => <li key={index}>{item.line}行目「{item.text}」: {item.reason}</li>)}{plan.issues.length > 30 && <li>ほか{plan.issues.length - 30}件</li>}</ul>}
+      <div className="actions">
+        <button type="button" className="small primary" disabled={!plan.added && !plan.merged} onClick={() => {
+          if (workbench.commit(previous => withEntries(previous, () => plan.entries))) { setNotice(`辞書に${plan.added}件を追加し、${plan.merged}件に別名を追加しました。「元に戻す」で戻せます。`); setPlan(null); }
+        }}>読み込んだ内容を辞書に追加</button>
+        <button type="button" className="small" onClick={() => setPlan(null)}>辞書の読み込みをやめる</button>
+      </div>
+    </div>}
+    {issue && <p role="alert">{issue}</p>}
+    {notice && <p role="status">{notice}</p>}
+  </div>;
 }
 
 function EntryForm({ entry, workbench, onDone }: { entry: TagDictionaryEntry | null; workbench: Workbench; onDone: () => void }) {
@@ -69,14 +105,15 @@ export function TagDictionaryPanel({ workbench }: { workbench: Workbench }) {
   const [reviewOpen, setReviewOpen] = useState(false);
   const current = editing && entries.find(entry => entry.id === editing.id) || null;
   const filtered = useMemo(() => {
-    const key = normalizeTag(query);
-    return key ? entries.filter(entry => [entry.tag, ...entry.aliases, entry.note].some(text => normalizeTag(text).includes(key))) : entries;
+    const key = matchKey(query);
+    return key ? entries.filter(entry => [entry.tag, ...entry.aliases, entry.note].some(text => matchKey(text).includes(key))) : entries;
   }, [entries, query]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const actualPage = Math.min(page, pages - 1);
   return <details className="panel"><summary>タグ辞書<small> {entries.length}件</small></summary><div className="stack">
     <Hint label="タグ辞書" summary="入力補完で優先される自分用のタグです。">プロンプトの入力欄でタグを途中まで入力すると、ここに登録したタグを最優先に、ライブラリの原文に出てくるタグも候補に出します。別名（日本語名・略称など）でも探せ、確定すると登録したタグの表記が入ります。大文字小文字・_と空白・全角半角の違いは同じタグとして照合します。外部のタグデータは同梱・送信していません。変更は「元に戻す」で戻せます。</Hint>
     <EntryForm key={current?.id ?? 'new'} entry={current} workbench={workbench} onDone={() => setEditing(null)} />
+    <DictionaryFile workbench={workbench} entries={entries} />
     {entries.length > 0 && <>
       <label>辞書を検索<input type="search" value={query} onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
       <ul className="dictionary-list" aria-label="タグ辞書の項目">

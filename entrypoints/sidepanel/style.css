@@ -228,6 +228,8 @@ progress { width: 100%; accent-color: var(--accent); }
 .tag-suggestions li:hover, .tag-suggestions li.active { background: var(--accent-soft); }
 .tag-suggestions li.active { outline: 1px solid var(--accent); }
 .tag-suggestion-text { font-family: var(--mono); overflow-wrap: anywhere; }
+.tag-suggestion-title { font-weight: 700; flex-shrink: 0; }
+.tag-suggestion-raw { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tag-suggestion-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .tag-suggestion-source { margin-left: auto; flex-shrink: 0; }
 .dictionary-list { margin: 0; padding: 0; list-style: none; display: grid; }
@@ -289,3 +291,8 @@ progress { width: 100%; accent-color: var(--accent); }
 .tag-diff .removed { color: var(--danger); }
 .app-subtitle { font-weight: 400; font-size: 0.75em; color: var(--muted); }
 .group-section .group-head strong { font-size: 14px; }
+/* Batch conversion preview: the kind is also written out, colour is only a second cue. */
+.convert-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 3px; font-size: 12px; }
+.convert-list li { padding: 3px 8px; border-left: 3px solid var(--line); overflow-wrap: anywhere; }
+.convert-list .convert-dictionary, .convert-list .convert-part { border-left-color: var(--success); }
+.convert-list .convert-unknown { border-left-color: var(--warning); background: color-mix(in srgb, var(--warning) 10%, transparent); }

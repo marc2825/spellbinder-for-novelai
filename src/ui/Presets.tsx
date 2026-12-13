@@ -6,6 +6,7 @@ import { PromptDiffView } from './PromptDiffView';
 import type { Workbench } from './useWorkbench';
 import { Empty, newId, now } from './shared';
 import { InfoTip } from './InfoTip';
+import { searchKey } from '../core/search';
 
 export function PresetStatus({ workbench }: { workbench: Workbench }) {
   const data = workbench.data!;
@@ -30,7 +31,7 @@ export function Presets({ workbench, onEdit }: { workbench: Workbench; onEdit?: 
   const [viewing, setViewing] = useState<string | null>(null);
   const selectedId = choice ?? workspace?.appliedPresetId ?? '';
   const selected = data.presets.find(item => item.id === selectedId);
-  const filtered = data.presets.filter(item => item.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()) || item.id === selectedId);
+  const filtered = data.presets.filter(item => searchKey(item.name).includes(searchKey(query)) || item.id === selectedId);
   const comparison = selected ? comparePreset(workspace ?? createWorkspace(selected.sourceWorkspaceId, '', selected.createdAt), selected.workspaceSnapshot) : null;
   const diagnoses = selected ? diagnosePreset(selected, data.libraryEntries, data.workspaces) : [];
   const state = workspace ? presetStatus(data, workspace) : null;

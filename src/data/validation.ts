@@ -289,7 +289,7 @@ export function validateData(input: unknown): WorkbenchData {
     allIds.add(value as string);
   });
   const settings = object(data.settings ?? { activeWorkspaceId: null, librarySort: 'title' }, 'settings');
-  oneOf(settings.librarySort, ['title', 'updatedAt'], 'settings.librarySort');
+  oneOf(settings.librarySort, ['title', 'updatedAt', 'usage'], 'settings.librarySort');
   if (settings.tagCompletion !== undefined) boolean(settings.tagCompletion, 'settings.tagCompletion');
   if (settings.activeWorkspaceId !== null && !workspaceIds.has(settings.activeWorkspaceId)) fail('settings.activeWorkspaceId', 'ワークスペースが存在しません');
   // Prompt Shuffle data is optional and versioned independently (docs/shuffle/data-model.md).

@@ -10,7 +10,7 @@ export const TagCompletionContext = createContext<TagCompletionSource | null>(nu
 const NO_ENTRIES: readonly TagDictionaryEntry[] = [];
 const sameLibrary = (a: readonly LibraryEntry[], b: readonly LibraryEntry[]) => a === b || (a.length === b.length && a.every((entry, index) => {
   const other = b[index]!;
-  return entry.id === other.id && entry.raw === other.raw;
+  return entry.id === other.id && entry.raw === other.raw && entry.title === other.title;
 }));
 const sameDictionary = (a: readonly TagDictionaryEntry[], b: readonly TagDictionaryEntry[]) => a === b || (a.length === b.length && a.every((entry, index) => {
   const other = b[index]!;
@@ -33,7 +33,7 @@ export function useTagCompletionSource(data: WorkbenchData | null): TagCompletio
       index: () => {
         const cached = cache.current;
         const tags = cached && sameLibrary(cached.library, library) ? cached.tags : collectLibraryTags(library);
-        const index = cached && tags === cached.tags && sameDictionary(cached.dictionary, dictionary) ? cached.index : buildTagIndex(dictionary, tags);
+        const index = cached && tags === cached.tags && sameDictionary(cached.dictionary, dictionary) ? cached.index : buildTagIndex(dictionary, tags, library);
         cache.current = { library, tags, dictionary, index };
         return index;
       },
@@ -150,12 +150,12 @@ export function useTagCompletion({ label, value, readOnly, input, onChange }: {
   } : {};
 
   const list = open ? <ul className="tag-suggestions" role="listbox" id={listId} aria-label={`${label}のタグ候補`}>
-      {suggestions.map((suggestion, index) => <li key={`${suggestion.source}:${suggestion.tag}`} id={optionId(index)} role="option" aria-selected={index === activeIndex} className={index === activeIndex ? 'active' : undefined}
+      {suggestions.map((suggestion, index) => <li key={`${suggestion.source}:${suggestion.title ?? ''}:${suggestion.tag}`} id={optionId(index)} role="option" aria-selected={index === activeIndex} className={index === activeIndex ? 'active' : undefined}
         onMouseDown={event => event.preventDefault()} onClick={() => accept(suggestion)}>
-        <span className="tag-suggestion-text">{suggestion.tag}</span>
+        {suggestion.source === 'part' ? <><span className="tag-suggestion-title">{suggestion.title}</span> <span className="tag-suggestion-text tag-suggestion-raw">{suggestion.tag}</span></> : <span className="tag-suggestion-text">{suggestion.tag}</span>}
         {suggestion.alias && <> <small>← {suggestion.alias}</small></>}
         {suggestion.note && <> <small className="tag-suggestion-note">{suggestion.note}</small></>}
-        {' '}<small className="tag-suggestion-source">{suggestion.source === 'dictionary' ? '辞書' : 'ライブラリ'}</small>
+        {' '}<small className="tag-suggestion-source">{suggestion.source === 'dictionary' ? '辞書' : suggestion.source === 'part' ? '部品' : 'ライブラリ'}</small>
       </li>)}
     </ul> : null;
   const announcement = available ? <span className="sr-only" aria-live="polite">{open ? `タグ候補${suggestions.length}件。↓で選択、Enterで確定、Escで閉じる` : ''}</span> : null;
