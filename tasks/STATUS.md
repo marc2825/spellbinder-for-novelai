@@ -16,7 +16,7 @@
 | サイトとの読取り | 実装（観測済みの単純なProseMirrorのみ、英語・日本語） | 英語は公開ページで確認（2026-11-03）。日本語は実ページの構造報告（issue #4）を模擬ページで再現して検証。ログイン後の英語UI・修正後の日本語UIは**未確認**（手順は [REAL_SITE_CHECK.md](../docs/REAL_SITE_CHECK.md)） |
 | サイトへの書込み | fixtureのみ | **未検証・無効** |
 | サイドパネル起動 | ツールバーボタンで開く | 設定値をWindows・macOS・LinuxのChromiumで自動確認。実ボタンのクリックは手動確認待ち |
-| GitHub Releases配布 | タグのpushで自動公開。リリースZIPのインストール・同じフォルダへの更新・公開版からの更新を Windows・macOS・Linux で自動確認 | v0.3.0（画面のデザインを一新）を Pre-release として公開済み（2026-11-24、[Release](https://github.com/marc2825/spellbinder-for-novelai/releases/tag/v0.3.0)、SHA-256 `008ee6e2…8d31` はローカルのビルドと同一）。v0.2.1 で名前を変更、v0.2.0・v0.1.0 は旧名 |
+| GitHub Releases配布 | タグのpushで自動公開。リリースZIPのインストール・同じフォルダへの更新・公開版からの更新を Windows・macOS・Linux で自動確認 | v0.4.0（日本語での部品の補完・辞書のCSV・まとめて変換・検索の改善）を Pre-release として公開済み（2026-12-13、[Release](https://github.com/marc2825/spellbinder-for-novelai/releases/tag/v0.4.0)、SHA-256 `563740ec…0d68` はローカルのビルドと同一）。v0.3.0 で画面を一新、v0.2.1 で名前を変更 |
 | UI（左の見出しタブ・色分けした出力の帯・広いタブの2列表示・ホバー説明） | 実装・自動テスト済み（400px・1280px幅、ライト・ダークのスクリーンショットで目視確認。docs/design/UI_REDESIGN.md） | Google Chrome・高DPI・Windows/macOSの日本語フォントでの目視は未実施 |
 
 ## 検証結果（最新）

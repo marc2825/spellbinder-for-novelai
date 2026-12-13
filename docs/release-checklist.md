@@ -65,6 +65,15 @@ v0.3.0（2026-11-24、画面のデザインの一新）:
 - [x] 公開版 v0.2.1 から同じフォルダで0.3.0に更新してデータ保持を確認（手元のE2E、Cross-platformの Windows・macOS・Linux）
 - [ ] 実機での手動確認（Google Chrome での新しい画面の見た目・高DPI・日本語フォント）は未実施
 
+v0.4.0（2026-12-13、日本語での使いやすさ）:
+
+- [x] PR #62（機能）・#60（Dependabot: CodeQL Action 4.39.5。公式タグのコミットと一致を確認）・#63（版を0.4.0に）
+- [x] タグ `v0.4.0`（`13d9b1f`）をpushし、「Release」が成功。[Pre-releaseとして公開](https://github.com/marc2825/spellbinder-for-novelai/releases/tag/v0.4.0)
+- [x] 公開ZIPを `.sha256` と照合し、`verifyReleaseZip` で問題0件（14ファイル、権限 `sidePanel` のみ）。SHA-256 `563740ec…0d68` はローカルのビルドと同一
+- [x] 公開版 v0.3.0 から同じフォルダで0.4.0に更新してデータ保持を確認（手元のE2E、Cross-platformの Windows・macOS・Linux）
+- [ ] **手順の逸脱**: タグを打った後に、Dependabotの警告が1件開いていたことに気づいた（`css-what` 8.0.0、moderate、GHSA-4x64-245j-54h4 ほか2件）。開発用の依存（`wxt → linkedom → css-select → css-what`）で、配布物には含まれず、実行時の依存の監査（`pnpm audit --prod`）は0件だったため公開を続け、直後にlockfileで 8.1.0 に更新した（配布ZIPのSHA-256は更新前後で同一）。次回からは、警告の確認が0件でない限りタグを打たない
+- [ ] 実機での手動確認は未実施
+
 次のバージョンからの手順: `CHANGELOG.md` に `## [X.Y.Z]` を追加し、`package.json`・`src/version.ts` を更新してmainにマージ → `git tag vX.Y.Z` → `git push origin vX.Y.Z`（[development.md](development.md#リリース)）
 
 タグを打つ前に: `main` の最新の「Security」ワークフロー（push時または週1回の実行）が成功していて、Security タブに未対応の Code scanning・Dependabot・Secret scanning の警告がないこと（ある場合は対応するか、[既知の例外](security.md#既知の例外)として記録する）。リリースのワークフロー自体はこの検査を実行しません。
