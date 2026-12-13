@@ -10,7 +10,8 @@ A Chrome extension for building NovelAI image-generation prompts ("spells") from
 
 ## What it does
 
-- **Library** — save tags and phrases as named parts with categories and tags; search them; a local tag dictionary with keyboard completion and spelling-variant hints
+- **Library** — save tags and phrases as parts with (Japanese) names, categories and tags; search them, also across katakana/hiragana and dictionary aliases. Typing a part's name in a prompt field suggests its raw text
+- **Tag dictionary** — give English tags Japanese aliases for keyboard completion and for batch conversion of Japanese words; import/export as CSV (no translation service: only what you registered is converted)
 - **Workspace** — group parts, switch them on and off (one-of or any-of), and compose the Positive / Negative prompts; temporarily switch off part of a text
 - **Presets** — save combinations, switch with one click, keep earlier versions and see tag-by-tag differences
 - **Tag weights** — adjust a selected tag's weight with a slider (e.g. `1.4::blue eyes::`)
