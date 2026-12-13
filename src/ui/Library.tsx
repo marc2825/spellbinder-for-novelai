@@ -1,10 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { searchLibrary } from '../core/search';
+import { libraryUsage, searchLibrary } from '../core/search';
 import type { Channel, LibraryEntry } from '../core/types';
 import type { Workbench } from './useWorkbench';
 import { Empty, newId, now, Rename } from './shared';
 import { InfoTip } from './InfoTip';
 import { TagDictionaryPanel } from './TagDictionary';
+import { BulkConvert } from './BulkConvert';
 
 const PAGE_SIZE = 50;
 
@@ -45,17 +46,18 @@ export function Library({ workbench, addToGroup }: { workbench: Workbench; addTo
   const workspace = data.workspaces.find(item => item.id === data.settings.activeWorkspaceId);
   const [targetGroup, setTargetGroup] = useState('');
   const groupId = workspace?.groups.some(group => group.id === targetGroup) ? targetGroup : workspace?.groups[0]?.id ?? '';
-  const results = useMemo(() => searchLibrary(data.libraryEntries, data.categories, { query, categoryId, tag, sort: data.settings.librarySort }), [data, query, categoryId, tag]);
+  const usage = useMemo(() => libraryUsage(data), [data.workspaces, data.presets]);
+  const results = useMemo(() => searchLibrary(data.libraryEntries, data.categories, { query, categoryId, tag, sort: data.settings.librarySort, dictionary: data.tagDictionary?.entries, usage }), [data, query, categoryId, tag, usage]);
   const actualPage = Math.min(page, Math.max(0, Math.ceil(results.length / PAGE_SIZE) - 1));
   const tags = [...new Set(data.libraryEntries.flatMap(entry => entry.tags))].sort();
 
   return <div className="stack">
     {editing !== undefined ? <EntryForm key={editing?.id ?? 'new'} entry={editing} workbench={workbench} onClose={() => setEditing(undefined)} /> : <button type="button" className="primary" onClick={() => setEditing(null)}>＋ ライブラリを追加</button>}
     <section className="panel stack" aria-label="検索と絞り込み">
-      <label>検索<input type="search" value={query} placeholder="日本語名・原文・説明・タグ・カテゴリ" onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
+      <label>検索<input type="search" value={query} placeholder="日本語名・原文・タグなど（辞書の別名でも探せます）" onChange={event => { setQuery(event.target.value); setPage(0); }} /></label>
       <div className="columns three"><label>カテゴリで絞る<select value={categoryId} onChange={event => { setCategoryId(event.target.value); setPage(0); }}><option value="">すべて</option>{data.categories.map(category => <option value={category.id} key={category.id}>{category.name}</option>)}</select></label>
       <label>タグで絞る<select value={tag} onChange={event => { setTag(event.target.value); setPage(0); }}><option value="">すべて</option>{tags.map(value => <option key={value}>{value}</option>)}</select></label>
-      <label>並び順<select value={data.settings.librarySort} onChange={event => workbench.commit(previous => ({ ...previous, settings: { ...previous.settings, librarySort: event.target.value as 'title' | 'updatedAt' } }))}><option value="title">名前順</option><option value="updatedAt">更新が新しい順</option></select></label></div>
+      <label>並び順<select value={data.settings.librarySort} onChange={event => workbench.commit(previous => ({ ...previous, settings: { ...previous.settings, librarySort: event.target.value as 'title' | 'updatedAt' | 'usage' } }))}><option value="title">名前順</option><option value="updatedAt">更新が新しい順</option><option value="usage">よく使う順</option></select></label></div>
     </section>
     <details className="panel"><summary>カテゴリ管理</summary><div className="stack">
       <form className="actions" onSubmit={event => { event.preventDefault(); if (workbench.commit(previous => ({ ...previous, categories: [...previous.categories, { id: newId(), name: categoryName }] }))) setCategoryName(''); }}><label>新しいカテゴリ<input required maxLength={200} value={categoryName} onChange={event => setCategoryName(event.target.value)} /></label><button type="submit">カテゴリ追加</button></form>
@@ -64,6 +66,7 @@ export function Library({ workbench, addToGroup }: { workbench: Workbench; addTo
       }}>カテゴリ削除</button></div>)}
     </div></details>
     <TagDictionaryPanel workbench={workbench} />
+    <BulkConvert workbench={workbench} />
     <section className="panel stack" aria-label="部品の追加先">
       <div className="field-head"><span>追加先: {workspace?.title ?? 'ワークスペース未作成'}</span><InfoTip label="構成への追加">「構成に追加」を押すと、現在のワークスペースの選んだグループに原文をスナップショット（その時点のコピー）として追加します。あとでライブラリを編集しても構成側は変わりません。</InfoTip></div>
       <label>追加先グループ<select value={groupId} onChange={event => setTargetGroup(event.target.value)}><option value="" disabled>ワークスペースでグループを作成</option>{workspace?.groups.map(group => <option key={group.id} value={group.id}>{group.name} ({group.channel})</option>)}</select></label>

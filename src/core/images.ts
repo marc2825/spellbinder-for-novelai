@@ -15,7 +15,7 @@ export function imageUsage(data: WorkbenchData): Map<string, string[]> {
   return usage;
 }
 
-const fold = (value: string) => value.normalize('NFKC').toLowerCase();
+const fold = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[\u30a1-\u30f6]/g, char => String.fromCharCode(char.charCodeAt(0) - 0x60));
 
 export const IMAGE_REVIEWS: Record<ImageReview, string> = { adopted: '採用', pending: '保留', rejected: '不採用' };
 export type ReviewFilter = 'all' | 'none' | ImageReview;

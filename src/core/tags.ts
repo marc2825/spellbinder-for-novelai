@@ -41,6 +41,13 @@ export function normalizeTag(text: string): string {
   return fold(text).trim();
 }
 
+/** Katakana → hiragana, so 「ロング」 and 「ろんぐ」 meet. For matching and search only, never for dictionary uniqueness. */
+export function foldKana(text: string): string {
+  return text.replace(/[\u30a1-\u30f6]/g, char => String.fromCharCode(char.charCodeAt(0) - 0x60));
+}
+/** Search / completion key: normalizeTag plus kana folding. */
+export function matchKey(text: string): string { return foldKana(normalizeTag(text)); }
+
 const TAG_FORBIDDEN = /[,{}[\]|\\\u0000-\u001f\u007f]/;
 
 /** Why `text` cannot be a dictionary tag or alias (null when it can). */
@@ -63,7 +70,8 @@ export interface CompletionToken {
   readonly query: string;
 }
 
-const BOUNDARY = /[,\n\r|]/;
+// 「、」 separates Japanese words a user types to find a tag (it is not NovelAI syntax).
+const BOUNDARY = /[,、\n\r|]/;
 // Leading syntax that stays outside the replaced range: spaces, braces/brackets, a numeric weight.
 const OPENERS = /^[\s{[]*(?:-?\d+(?:\.\d+)?::)?[\s{[]*/;
 // What may follow the caret inside the segment: only closers of the same tag.
@@ -175,19 +183,22 @@ export function collectLibraryTags(entries: readonly Pick<LibraryEntry, 'raw'>[]
 
 const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 
-interface Candidate { readonly tag: string; readonly source: 'dictionary' | 'library'; readonly note: string; readonly count: number }
+interface Candidate { readonly tag: string; readonly source: TagSuggestion['source']; readonly note: string; readonly count: number; readonly title?: string }
 interface IndexKey { readonly key: string; readonly candidate: number; readonly alias: string | null }
 
 export interface TagIndex {
   readonly candidates: readonly Candidate[];
-  /** Sorted keys per tier: dictionary prefix, dictionary word, library prefix, library word. */
+  /** Sorted keys per tier: dictionary prefix, dictionary word, part title prefix, part title inner, library prefix, library word. */
   readonly tiers: readonly (readonly IndexKey[])[];
 }
 
 export interface TagSuggestion {
   /** Text inserted on accept. */
   readonly tag: string;
-  readonly source: 'dictionary' | 'library';
+  /** dictionary: the user's tag dictionary; part: a library entry found by its (Japanese) name, inserting its raw text; library: a tag seen in library entries. */
+  readonly source: 'dictionary' | 'part' | 'library';
+  /** The library entry's name (part only). */
+  readonly title?: string;
   /** The alias the query matched (dictionary only). */
   readonly alias?: string;
   readonly note?: string;
@@ -202,9 +213,16 @@ const compareKeys = (a: IndexKey, b: IndexKey) => compareText(a.key, b.key) || a
  * keystroke is a binary search plus a bounded scan. Library tags whose normalized
  * form is a dictionary tag or alias are left out: the dictionary takes precedence.
  */
-export function buildTagIndex(dictionary: readonly TagDictionaryEntry[], library: readonly LibraryTag[]): TagIndex {
+/** A library entry offered by its name: typing 「黒髪」 suggests the raw text of 「黒髪ロング」. */
+export interface PartCandidate { readonly title: string; readonly raw: string }
+/** Inner start positions indexed per part name ("ロング" also finds 「黒髪ロング」). */
+const MAX_TITLE_KEYS = 12;
+/** Raw text longer than this is not offered for insertion. */
+const MAX_PART_RAW = 2_000;
+
+export function buildTagIndex(dictionary: readonly TagDictionaryEntry[], library: readonly LibraryTag[], parts: readonly PartCandidate[] = []): TagIndex {
   const candidates: Candidate[] = [];
-  const tiers: IndexKey[][] = [[], [], [], []];
+  const tiers: IndexKey[][] = [[], [], [], [], [], []];
   const reserved = new Set<string>();
   const add = (candidate: number, key: string, alias: string | null, full: IndexKey[], words: IndexKey[]) => {
     if (!key) return;
@@ -218,17 +236,30 @@ export function buildTagIndex(dictionary: readonly TagDictionaryEntry[], library
     const candidate = candidates.push({ tag: entry.tag, source: 'dictionary', note: entry.note, count: 0 }) - 1;
     const key = normalizeTag(entry.tag);
     reserved.add(key);
-    add(candidate, key, null, tiers[0]!, tiers[1]!);
+    add(candidate, foldKana(key), null, tiers[0]!, tiers[1]!);
     for (const alias of entry.aliases) {
       const aliasKey = normalizeTag(alias);
       reserved.add(aliasKey);
-      add(candidate, aliasKey, alias, tiers[0]!, tiers[1]!);
+      add(candidate, foldKana(aliasKey), alias, tiers[0]!, tiers[1]!);
+    }
+  }
+  const offered = new Set<string>();
+  for (const part of parts) {
+    const raw = part.raw.trim(); const key = matchKey(part.title);
+    if (!raw || raw.length > MAX_PART_RAW || !key || offered.has(`${key}\u0000${raw}`)) continue;
+    offered.add(`${key}\u0000${raw}`);
+    const candidate = candidates.push({ tag: raw, source: 'part', note: '', count: 0, title: part.title }) - 1;
+    tiers[2]!.push({ key, candidate, alias: null });
+    const chars = [...key];
+    for (let start = 1; start < chars.length && start <= MAX_TITLE_KEYS; start++) {
+      const inner = chars.slice(start).join('').trimStart();
+      if (inner) tiers[3]!.push({ key: inner, candidate, alias: null });
     }
   }
   for (const tag of library) {
     if (reserved.has(tag.key)) continue;
     const candidate = candidates.push({ tag: tag.tag, source: 'library', note: '', count: tag.count }) - 1;
-    add(candidate, tag.key, null, tiers[2]!, tiers[3]!);
+    add(candidate, foldKana(tag.key), null, tiers[4]!, tiers[5]!);
   }
   for (const tier of tiers) tier.sort(compareKeys);
   return { candidates, tiers };
@@ -245,12 +276,13 @@ function lowerBound(keys: readonly IndexKey[], query: string): number {
 
 /**
  * Up to `limit` suggestions for a partial tag. Ranking: dictionary (tag/alias
- * prefix, then word start) before library (prefix, then word start); within a tier
+ * prefix, then word start), then library entries by name (prefix, then inside the
+ * name; accepting inserts the entry's raw text), then library tags (prefix, then word start); within a tier
  * an exact match first, library tags by frequency, the dictionary tag before an
  * alias, then shorter keys. A suggestion identical to the typed text is omitted.
  */
 export function suggestTags(index: TagIndex, query: string, limit: number = TAG_LIMITS.suggestions): TagSuggestion[] {
-  const normalized = fold(query).trimStart();
+  const normalized = foldKana(fold(query).trimStart());
   if (!normalized.trim() || limit <= 0) return [];
   const typed = query.trimEnd();
   const results: TagSuggestion[] = [];
@@ -258,7 +290,7 @@ export function suggestTags(index: TagIndex, query: string, limit: number = TAG_
   for (const [tierIndex, tier] of index.tiers.entries()) {
     const matches: IndexKey[] = [];
     for (let at = lowerBound(tier, normalized); at < tier.length && matches.length < TAG_LIMITS.scan && tier[at]!.key.startsWith(normalized); at++) matches.push(tier[at]!);
-    const library = tierIndex >= 2;
+    const library = tierIndex >= 4;
     matches.sort((a, b) => Number(b.key === normalized) - Number(a.key === normalized)
       || (library ? index.candidates[b.candidate]!.count - index.candidates[a.candidate]!.count : 0)
       || Number(a.alias !== null) - Number(b.alias !== null)
@@ -270,6 +302,7 @@ export function suggestTags(index: TagIndex, query: string, limit: number = TAG_
       if (candidate.tag === typed) continue;
       results.push({
         tag: candidate.tag, source: candidate.source,
+        ...(candidate.title !== undefined ? { title: candidate.title } : {}),
         ...(match.alias !== null ? { alias: match.alias } : {}),
         ...(candidate.note ? { note: candidate.note } : {}),
         ...(library ? { count: candidate.count } : {}),

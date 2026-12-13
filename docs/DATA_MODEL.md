@@ -119,7 +119,7 @@ interface Experiment {
 
 - `Category = { id: UUID, name: string }`。削除時は対応するライブラリ項目を未分類 (`categoryId: null`) にする。部品snapshotは変更しない。
 - `WorkbenchData = { libraryEntries, categories, workspaces, settings, ...safeFields }`。
-- 設定は `activeWorkspaceId: UUID | null` と `librarySort: 'title' | 'updatedAt'`。P1では設定もIndexedDBに含め、1トランザクションで保存・復元する。
+- 設定は `activeWorkspaceId: UUID | null` と `librarySort: 'title' | 'updatedAt' | 'usage'`（`usage`＝ワークスペースとプリセットでの使用数の多い順、2026-12-13追加。0.3.0以前の版はこの値を読めない）。P1では設定もIndexedDBに含め、1トランザクションで保存・復元する。
 - DB名 `nai-prompt-workbench`、DB version / `schemaVersion` は1。P1で作成するstoreは `libraryEntries` / `categories` / `workspaces` / `metadata` のみ。後続のstoreは未作成。
 - metadata: `schemaVersion`、楽観的排他用 `revision`、`settings`、安全な未知payloadフィールド `extra`、レコード配列順 `order`、取込直前の復旧データ `previousImport`（1世代）。グループ・部品順はworkspace内の配列で保持する。
 - 初回起動は空。デモは設定のボタンを押したときだけ挿入する。旧版データのmigrationはまだなく、未知のDB/JSONバージョンは拒否する。将来のmigrationは実行前バックアップが必要。
